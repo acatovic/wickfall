@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Wickfall • The Hollow Belfry</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#0e1012;color:#ffe9ab;display:grid;place-items:center;height:100dvh;font:16px monospace;touch-action:none;user-select:none}
+canvas{display:block;image-rendering:pixelated;width:min(100vw,177.77778dvh);height:auto;aspect-ratio:16/9}
+#touch{display:none;position:fixed;inset:auto 0 1.5dvh;justify-content:space-between;padding:0 3vw;pointer-events:none}
+.pad{display:grid;grid-template-columns:repeat(3,clamp(40px,10vmin,62px));align-items:center}
+button{width:100%;aspect-ratio:1;background:#14141794;border:1px solid #f6e6ac70;color:#ffecbd;font: bold 20px monospace;border-radius:50%;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
+button.on{background:#a54742cf}
+@media(pointer:coarse){#touch{display:flex}}
+</style>
+<canvas width="640" height="360" aria-label="Wickfall. Move and climb with arrows or WASD. Space jumps, J slashes. Gather the pink fireflies, defeat the creatures and reach the shrine. Press Escape for controls."></canvas>
+<div id="touch">
+<div class="pad"><i></i><button data-key="KeyW">↑</button><i></i><button data-key="KeyA">←</button><button data-key="KeyS">↓</button><button data-key="KeyD">→</button></div>
+<div class="pad"><i></i><i></i><button data-key="Escape">Ⅱ</button><button data-key="KeyJ">✦</button><i></i><button data-key="Space">⇧</button></div>
+</div>
+<script src="pixels.js"></script>
+<script src="world.js"></script>
+<script src="actors.js"></script>
+<script src="game.js"></script>
+</html>

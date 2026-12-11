@@ -1,0 +1,125 @@
+// Exercise the shipped game loop without an installed browser. Graphics calls are
+// stubbed here. The art checks inspect the actual generated texture bytes.
+const {test}=require('node:test')
+const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
+const {join}=require('node:path')
+const vm=require('node:vm')
+
+function boot(){
+  const noop=()=>{}
+  const gl=new Proxy({getShaderParameter:()=>true,getProgramParameter:()=>true},
+    {get:(o,k)=>o[k]??noop})
+  const context=vm.createContext({
+    document:{querySelector:()=>({getContext:()=>gl}),querySelectorAll:()=>[]},
+    addEventListener:noop,requestAnimationFrame:noop,window:{}
+  })
+  const evaluate=src=>vm.runInContext(src,context)
+  for(const file of ['pixels.js','world.js','actors.js','game.js']){
+    vm.runInContext(readFileSync(join(__dirname,'..',file),'utf8'),context,{filename:file})
+  }
+  return evaluate(`({
+    get state(){return state},get p(){return player},press, release:k=>keys.delete(k),
+    step:()=>update(1/120),draw,get monsters(){return monsters},get flies(){return flies},colors,allDone,
+    layers:[sky,far,trees,air,ruins,terrain,details,actors,front,frame,hud]
+  })`)
+}
+const game=boot()
+function until(done,n=700){
+  for(let i=0;i<n&&!done();i++){
+    assert.equal(game.state,'play')
+    game.step()
+  }
+  assert.ok(done(),'Timed out waiting for '+done)
+}
+function frames(n){
+  for(let i=0;i<n&&game.state==='play';i++)game.step()
+}
+function go(x){
+  const d=Math.sign(x-game.p.x),key=d===1?'KeyD':'KeyA'
+  if(Math.abs(game.p.x-x)>5){
+    game.press(key)
+    until(()=>d*(game.p.x-x)>-5||game.state==='won')
+    game.release(key)
+    frames(14)
+  }
+}
+function jump(x){
+  game.press('Space');frames(7);go(x);game.release('Space')
+  until(()=>game.p.floor)
+}
+function drop(){
+  game.press('KeyS');frames(5);game.release('KeyS')
+  until(()=>game.p.floor)
+}
+function climb(x,y){
+  go(x)
+  const k=y<game.p.y?'KeyW':'KeyS'
+  game.press(k)
+  until(()=>game.p.floor&&game.p.y===y)
+  game.release(k)
+}
+function fight(i){
+  const m=game.monsters[i]
+  for(let j=0;j<12&&m.hp;j++){
+    const d=Math.sign(m.x-game.p.x)
+    if(Math.abs(m.x-game.p.x)>26)go(m.x-22*d)
+    frames(42)
+  }
+  assert.equal(m.hp,0)
+}
+test('all layers use the same palette or the transparent sentinel',()=>{
+  assert.equal(new Set(game.colors.map(String)).size,72)
+  for(const layer of game.layers){
+    assert.ok(layer.data.every(c=>c<72||c===255))
+  }
+})
+test('full route from spawn to shrine, with movement and attack inputs only',()=>{
+  game.press('KeyJ')
+  go(240);jump(373);fight(0)
+  climb(520,116);go(438);drop();go(350);drop();go(348)
+  fight(1);go(776);climb(725,225);climb(818,145);go(866)
+  jump(1001);fight(2);climb(1151,254);go(1183);go(1219)
+  jump(1322);fight(3);climb(1418,135);go(1464);drop()
+  go(1571);fight(4);go(1776);climb(1823,245);jump(1905)
+  fight(5);go(1980);jump(2113);fight(6)
+  assert.equal(game.allDone(),false)
+  go(2247);assert.equal(game.allDone(),true)
+  go(2163)
+  assert.equal(game.state,'won')
+  game.draw()
+})
+test('restart, pause, fatal damage and retry with saved progress',()=>{
+  const g=boot()
+  g.press('Escape');assert.equal(g.state,'pause');g.draw()
+  g.press('KeyR');assert.equal(g.state,'play')
+  g.press('KeyD')
+  for(let i=0;i<2400&&g.state==='play';i++){
+    if(i===83)g.press('Space')
+    if(i===215)g.release('Space')
+    if(i===315)g.release('KeyD')
+    g.step()
+  }
+  assert.equal(g.state,'lost')
+  g.draw()
+  assert.ok(g.flies[0].taken)
+  g.press('Space')
+  assert.equal(g.state,'play')
+  assert.equal(g.p.hp,5)
+  assert.ok(g.flies[0].taken)
+})
+test('the lower path can be traversed in both directions with the shrine locked',()=>{
+  const g=boot()
+  g.press('KeyS');g.step();g.release('KeyS')
+  g.press('KeyD');g.press('KeyJ')
+  for(let i=0;i<1920;i++)g.step()
+  assert.ok(g.p.x>2200)
+  assert.equal(g.allDone(),false)
+  g.draw()
+  g.release('KeyD');g.press('KeyA')
+  for(let i=0;i<2200;i++)g.step()
+  assert.equal(g.state,'play')
+  assert.equal(g.p.x,10)
+  assert.equal(g.p.y,319)
+  g.draw()
+})
