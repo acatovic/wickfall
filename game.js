@@ -2,19 +2,14 @@
 const keys=new Set()
 let cam=0,camera=0,time=0,shake=0,freeze=0,player,monsters,flies,particles,checkpoint
 let state='play',jumpBuffer=0,slashBuffer=0,drop=false,tracked=false,muted=false,audio
-const nests=[
-  [238,184],[309,113],[348,294],[438,95],[777,300],[864,121],
-  [1000,157],[1183,228],[1304,196],[1464,111],[1570,298],[1776,294],[1905,141],[2049,87],[2247,177]
-]
-const homes=[[536,191,408,581],[744,319,675,889],[1103,181,977,1160],
-  [1372,217,1305,1424],[1609,319,1480,1735],[1940,167,1897,2011],[2175,202,2110,2270]]
-function start(){
-  checkpoint=[158,205]
+function start(next=belfry){
+  loadWorld(next)
+  checkpoint=level.spawn
   time=0;cam=camera=0;shake=freeze=jumpBuffer=0;tracked=drop=false
-  flies=nests.map(([x,y],i)=>({x,y,i,taken:false}))
-  monsters=homes.map(([x,y,a,b],i)=>{
-    let boss=i===homes.length-1,hp=boss?6:2
-    return {x,y,a,b,home:x,boss,winged:i===2||i===5,hp,maxHp:hp,dir:-1,wind:0,dash:0,stun:0,cool:0,stride:i,flash:0,hit:-1}
+  flies=level.nests.map(([x,y],i)=>({x,y,i,taken:false}))
+  monsters=level.homes.map(([x,y,a,b,type])=>{
+    let boss=type==='boss',hp=boss?6:2
+    return {home:x,ground:y,a,b,boss,winged:type==='winged',rock:type==='rock',hp,maxHp:hp}
   })
   for(let b of birds)b.length=2
   particles=[]
@@ -24,7 +19,11 @@ function spawn(){
   const [x,y]=checkpoint
   player={x,y,vx:0,vy:0,dir:1,hp:5,inv:0,hurt:0,attack:0,combo:0,land:0,
     stride:0,ladder:null,coyote:.1,floor:platforms.find(q=>q.y===y&&q.a<=x&&x<=q.b)}
-  for(let m of monsters){m.x=m.home;m.wind=m.dash=m.stun=0;m.hit=-1;m.cool=.5}
+  for(let m of monsters){
+    m.x=m.home;m.y=m.ground;m.dir=-1;m.hit=-1
+    m.stride=m.wind=m.dash=m.stun=m.flash=0
+    m.cool=m.rock?0:.5
+  }
   state='play';keys.clear();jumpBuffer=slashBuffer=0;drop=false
 }
 function sound(f,to,duration,volume=.04,type='sine',delay=0){
@@ -43,10 +42,14 @@ function press(k){
   if(!audio&&window.AudioContext)audio=new AudioContext()
   if(audio?.state==='suspended')audio.resume()
   if(k==='KeyM'){muted=!muted;sound(520,780,.14);return}
+  if(state==='cleared'){
+    if(['Space','Enter','KeyJ'].includes(k))start(canyon)
+    return
+  }
   if(state==='lost'||state==='won'){
     if(['Space','Enter','KeyJ','KeyR'].includes(k)){
-      if(state==='lost'&&k!=='KeyR'){spawn();player.inv=2;camera=clamp(player.x-290,0,END-W)}
-      else start()
+      if(state==='lost'&&k!=='KeyR'){spawn();player.inv=2;camera=clamp(player.x-290,0,level.width-W)}
+      else start(state==='won'?belfry:level)
     }
     return
   }
@@ -54,7 +57,7 @@ function press(k){
     state=state==='pause'?'play':'pause';keys.clear();jumpBuffer=0;drop=false;return
   }
   if(state==='pause'){
-    if(k==='KeyR')start()
+    if(k==='KeyR')start(level)
     if(k==='Space'||k==='Enter')state='play'
     return
   }
@@ -123,7 +126,7 @@ function move(dt){
     sound(680,63,.17,.041,'triangle')
   }
   if(!p.hurt)p.vx+=clamp(dx*132-p.vx,-dt*(p.floor?1320:875),dt*(p.floor?1320:875))
-  p.x=clamp(p.x+p.vx*dt,10,END-11)
+  p.x=clamp(p.x+p.vx*dt,10,level.width-11)
   if(p.floor){
     let last=floor(p.stride/PI)
     p.stride+=abs(p.vx)*dt*.145
@@ -144,29 +147,77 @@ function move(dt){
     }
     p.y=q.y;p.vy=0;p.floor=q
   }
-  for(let pos of [[702,225],[949,181],[1297,217],[1817,245],[2100,202]]){
+  for(let pos of level.checkpoints){
     if(p.floor&&pos[0]>checkpoint[0]&&abs(p.x-pos[0])<22&&p.y===pos[1])checkpoint=pos
+  }
+}
+// A rock breaks the surface, springs toward the player's last position,
+// then stays above ground long enough for a counterattack.
+function spring(m,dt){
+  if(m.dash){
+    m.dash=max(0,m.dash-dt)
+    const t=1-m.dash/.7
+    m.x=mix(m.launch,m.target,t)
+    m.y=m.ground-4*48*t*(1-t)
+    if(!m.dash){
+      m.cool=1.1
+      burst(m.x,m.y,13,[6,8,12,14],65,220)
+      sound(117,36,.14,.06,'triangle')
+    }
+  }else if(m.wind){
+    m.wind=max(0,m.wind-dt)
+    if(!m.wind){
+      m.launch=m.x
+      m.target=clamp(player.x,max(m.a,m.x-68),min(m.b,m.x+68))
+      m.dash=.7
+      burst(m.x,m.y,18,[5,9,11,14],85,260)
+      sound(84,245,.19,.05,'triangle')
+    }
+  }else if(!m.cool&&abs(player.x-m.x)<105&&abs(player.y-m.ground)<45){
+    m.dir=player.x<m.x?-1:1
+    m.wind=.42
+    sound(65,100,.35,.022,'sawtooth')
   }
 }
 function enemy(m,dt){
   if(!m.hp)return
   for(let k of ['cool','flash','stun'])m[k]=max(0,m[k]-dt)
-  let p=player,x=p.x-m.x,y=p.y-m.y,r=m.boss?25:14
+  if(m.rock){
+    spring(m,dt)
+    if(!m.dash&&!m.wind&&!m.cool)return
+  }
+  let p=player,x=p.x-m.x,y=p.y-m.y,r=m.boss?25:m.rock?11:14
   if(p.attack>.092&&p.attack<.291&&m.hit!==p.combo&&abs(x)<29+r&&x*p.dir<r&&y>=-24&&y<=28+(m.boss?12:0)){
     m.hit=p.combo;m.hp--;m.flash=.08;m.stun=m.boss?.17:.31
-    if(!m.boss){m.wind=m.dash=0;m.cool=.52}
-    m.x+=p.dir*(m.boss?4:11)
+    if(m.rock){
+      m.wind=0
+      if(!m.dash)m.cool=1.1
+    }else{
+      if(!m.boss){m.wind=m.dash=0;m.cool=.52}
+      m.x+=p.dir*(m.boss?4:11)
+    }
     freeze=.052;shake=m.hp?2:4
     burst(m.x,m.y-r,14,[42,44,54,30],98)
     sound(186,46,.17,.08,'sawtooth')
     if(!m.hp){
-      burst(m.x,m.y-r,m.boss?77:38,[0,1,3,48,52,54,55],104)
+      burst(m.x,m.y-r,m.boss?77:38,m.rock?[1,3,6,8,12,55]:[0,1,3,48,52,54,55],104)
       sound(90,26,.45,.12,'triangle')
       if(m.boss)chimes([392,523,659])
       return
     }
   }
   if(m.stun&&!m.boss)return
+  if(!m.rock)patrol(m,dt,x,y)
+  if(!p.inv&&!m.stun&&abs(x)<r+5&&y>-(m.boss?30:17)&&y<19&&(m.dash||(!m.rock&&!m.wind&&!m.cool))){
+    p.hp--;p.inv=1.35;p.hurt=.19;p.vx=(Math.sign(x)||1)*149;p.vy=-153
+    p.ladder=p.floor=null;p.attack=0;shake=4;freeze=.07
+    burst(p.x,p.y-14,12,[53,54,55],54)
+    sound(245,37,.34,.085,'sawtooth')
+    if(!p.hp)state='lost'
+  }
+}
+function patrol(m,dt,x,y){
+  let p=player
   let speed=0,near=abs(y)<27&&p.x>m.a-20&&p.x<m.b+20
   if(m.wind>0){
     m.wind=max(0,m.wind-dt)
@@ -186,13 +237,6 @@ function enemy(m,dt){
     speed=m.winged?27:18
   }
   m.x=clamp(m.x+speed*m.dir*dt,m.a,m.b);m.stride+=speed*dt*.165
-  if(!p.inv&&!m.stun&&abs(x)<r+5&&y>-(m.boss?30:17)&&y<19&&(m.dash||(!m.wind&&!m.cool))){
-    p.hp--;p.inv=1.35;p.hurt=.19;p.vx=(Math.sign(x)||1)*149;p.vy=-153
-    p.ladder=p.floor=null;p.attack=0;shake=4;freeze=.07
-    burst(p.x,p.y-14,12,[53,54,55],54)
-    sound(245,37,.34,.085,'sawtooth')
-    if(!p.hp)state='lost'
-  }
 }
 const allDone=()=>flies.every(f=>f.taken)&&monsters.every(m=>!m.hp)
 function update(dt){
@@ -214,12 +258,13 @@ function update(dt){
     b.x+=dt*b.vx;b.y+=dt*b.vy;b.vy+=dt*b.g;b.life-=dt
   }
   particles=particles.filter(b=>b.life>0)
-  if(player.x>2100)tracked=true
-  if(state==='play'&&abs(player.x-2162)<23&&player.y===202&&allDone()){
-    state='won';chimes([392,494,587,784,988,1175,1568])
+  const [exitX,exitY]=level.exit
+  if(player.x>exitX-62)tracked=true
+  if(state==='play'&&abs(player.x-exitX)<23&&player.y===exitY&&allDone()){
+    state=level===belfry?'cleared':'won';chimes([392,494,587,784,988,1175,1568])
   }
-  camera+= (clamp(player.x-287,0,END-W)-camera)*(1-Math.exp(-dt*6))
-  cam=round(clamp(camera+shake*(rand()*2-1),0,END-W))
+  camera+= (clamp(player.x-287,0,level.width-W)-camera)*(1-Math.exp(-dt*6))
+  cam=round(clamp(camera+shake*(rand()*2-1),0,level.width-W))
 }
 // Pixel lettering shares the same integer grid as the world.
 const glyphs={
@@ -276,7 +321,7 @@ function statusBar(){
   panel(11,32,51,16);sigil(21,40,60)
   text(String(flies.filter(f=>f.taken).length).padStart(2,'0'),31,37,62)
   text('/'+flies.length,44,37,25)
-  panel(64,32,36,16)
+  panel(64,32,monsters.length>9?49:36,16)
   hud.oval(73,40,5,4,66);hud.box(69,36,2,2,66);hud.box(76,36,2,2,66)
   hud.box(69,39,9,4,0);hud.box(70,40,2,1,54);hud.box(75,40,2,1,54)
   text(monsters.filter(m=>!m.hp).length+'/'+monsters.length,81,37,26)
@@ -289,12 +334,13 @@ function statusBar(){
   else for(let x of [614,619])hud.box(x,16,2,7,26)
 }
 function menu(){
-  let pause=state==='pause',won=state==='won'
+  let pause=state==='pause',won=state==='won',cleared=state==='cleared'
   let h=pause?190:118,y=180-h/2
   for(let j=0;j<H;j+=2)for(let i=j%4;i<W;i+=4)hud.dot(i,j,1)
   panel(178,y,284,h)
   for(let x of [183,456])for(let v of [y+5,y+h-6])hud.oval(x,v,1,1,39)
-  text(pause?'WICKFALL':won?'THE BELFRY AWAKENS':'LIGHT EXTINGUISHED',320,y+18,44,2,true)
+  const title=pause?level.name.toUpperCase():cleared?'THE BELFRY AWAKENS':won?'THE CANYON GLOWS':'LIGHT EXTINGUISHED'
+  text(title,320,y+18,44,2,true)
   if(pause){
     text('DEFEAT THE BROOD AND GATHER EVERY FIREFLY',320,y+43,62,1,true)
     text('THEN ENTER THE SHRINE TO THE EAST',320,y+55,25,1,true)
@@ -303,20 +349,24 @@ function menu(){
       text(k,209,y+78+i*13,27);text(v,331,y+78+i*13,14)
     }
     text('ESC  /  TAP TO RESUME',320,y+168,43,1,true)
+  }else if(cleared){
+    text('LEVEL 2  /  EMBER CANYON',320,y+46,55,1,true)
+    text('WATCH FOR STIRRING STONES',320,y+61,25,1,true)
+    text('SPACE  /  TAP TO CONTINUE',320,y+88,29,1,true)
   }else{
-    text(won?'ALL '+flies.length+' FIREFLIES HAVE RETURNED HOME':'YOUR FIREFLIES ARE SAFE',320,y+49,62,1,true)
+    text(won?'ALL '+(belfry.nests.length+canyon.nests.length)+' FIREFLIES HAVE RETURNED HOME':'YOUR FIREFLIES ARE SAFE',320,y+49,62,1,true)
     text(won?'SPACE  /  TAP TO PLAY AGAIN':'SPACE  /  TAP TO RETRY',320,y+84,29,1,true)
   }
 }
 function shrineLight(){
-  if(cam<1490)return
-  let x=2162-cam,y=159
+  let x=level.exit[0]-cam,y=level.exit[1]-43
+  if(x>W+32)return
   if(allDone()){
     actors.oval(x,y+15,16,26,49)
     actors.oval(x,y+17,13,26,59)
     actors.oval(x,y+20,10,24,62)
     glow(x,y+13,56,true,6)
-    for(let i=0;i<9;i++)actors.dot(x+sin(time*2+i)*17,202-(time*16+i*17)%62,63)
+    for(let i=0;i<9;i++)actors.dot(x+sin(time*2+i)*17,y+43-(time*16+i*17)%62,63)
   }else{
     for(let i=0;i<flies.length;i++){
       let a=i*TAU/flies.length+time*.23
@@ -331,7 +381,7 @@ function shrineLight(){
 function guide(){
   if(!tracked)return
   let target=[...flies.filter(f=>!f.taken),...monsters.filter(m=>m.hp)]
-    .sort((a,b)=>abs(a.x-player.x)-abs(b.x-player.x))[0]||{x:2162,y:159}
+    .sort((a,b)=>abs(a.x-player.x)-abs(b.x-player.x))[0]||{x:level.exit[0],y:level.exit[1]-43}
   let x=target.x-cam,y=target.y
   if(x<10||x>630){
     let d=x<10?-1:1

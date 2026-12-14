@@ -1,10 +1,13 @@
-# Wickfall · The Hollow Belfry
+# Wickfall
 
 **[Play Wickfall in your browser](https://acatovic.github.io/wickfall/)**
 
 To play offline, download the repository and open `index.html` in a WebGL2 browser. The game runs locally without a build, a server, or a network connection.
 
-Free all 15 pink fireflies, defeat seven monsters and enter the shrine on the upper path at the eastern end of the forest. If you reach the shrine early, pink arrows point back towards missed objectives off screen.
+Free every pink firefly, defeat the monsters and enter the shrine on the upper path at the eastern end of each level. If you reach a shrine early, pink arrows point towards missed objectives off screen.
+
+1. **The Hollow Belfry** has 15 fireflies and seven monsters. At the shrine, press Space or tap the screen to continue with full health.
+2. **Ember Canyon** has 29 fireflies and 16 monsters. Watch for glowing eyes in the sandstone. When the rocks shake, move away from the landing spot and strike while they're above ground.
 
 | Action | Keyboard or mouse |
 | --- | --- |
@@ -16,7 +19,7 @@ Free all 15 pink fireflies, defeat seven monsters and enter the shrine on the up
 | Pause and show controls | Esc or P |
 | Toggle sound | M |
 | Retry after defeat | Space |
-| Start over | R while paused |
+| Restart the current level | R while paused |
 
 On a touchscreen, use the directional buttons, star to slash, and up arrow on the right to jump. Landscape orientation gives the largest play area.
 
@@ -24,8 +27,9 @@ Every third firefly restores a heart. A monster's eyes flash before it lunges. Y
 
 ## How it works
 
-- `pixels.js` defines 72 RGB colours and the WebGL2 renderer. Indexed layers, light levels and a colour lookup table resolve to a single 640 × 360 canvas.
-- `world.js` generates the forest and architecture from seeded geometry. The same platforms and ladders drive drawing and collision.
+- `pixels.js` renders each level with a 72-colour palette. WebGL2 combines indexed layers, light levels and a colour lookup table on a single 640 × 360 canvas.
+- `world.js` generates the forest and shared architecture from seeded geometry. The same platforms and ladders drive drawing and collision.
+- `canyon.js` defines the second route, sunset palette, sandstone cliffs and desert scenery.
 - `actors.js` animates the characters, fabric, foliage, birds, machinery and fireflies.
 - `game.js` handles input, fixed 120 Hz simulation, sound synthesis, objectives and the pixel interface.
 

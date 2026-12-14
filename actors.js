@@ -96,14 +96,15 @@ function scenery(t){
       px=a;py=v
     }
   }
-  // Distant spore currents and tumbling leaves pass behind the masonry.
+  // Wind lifts dust across the canyon and carries spores through the forest.
   for(let i=0;i<138;i++){
     let near=i<24, k=near?1.25:.69
     let x=((i*237.33+cam*k+t*(near?13:4))%710)
     x=670-x+sin(i*13+t*.73)*11
     let y=(i*81.32+t*(near?10:3.7))%370+cos(t+i*3)*4
     if(near){
-      front.line(x,y,x+2*sin(t*4+i),y+1,i%3?9:13)
+      if(level===canyon)front.line(x,y,x+3+sin(t*3+i)*2,y,i%3?11:14)
+      else front.line(x,y,x+2*sin(t*4+i),y+1,i%3?9:13)
     }else if(sin(i*24+t*2.5)>-.36)s.dot(x,y,i%4?27:42)
   }
   for(let b of birds){
@@ -216,6 +217,7 @@ function drawPlayer(p,t){
 function drawMonster(m,t){
   let x=round(m.x)-cam,y=m.y,d=m.dir,s=actors,k=m.boss?1.82:1
   if(x<-52||x>695)return
+  if(m.rock)return drawRock(m,x,t)
   let phase=m.stride,ready=m.wind>0?1-m.wind/.48:0,leap=m.dash>0
   let cy=y-round((11+sin(t*4+m.home)*1.2+sin(phase*2)*1.2-4*ready+(leap?4:0))*k)
   let ink=m.flash>0?63:0,red=m.wind>0?55:53
@@ -279,5 +281,53 @@ function drawMonster(m,t){
     let w=round(22*k)
     s.box(x-w/2-1,y-(m.boss?35:m.winged?42:28)*k,w+2,4,1)
     s.box(x-w/2,y-(m.boss?35:m.winged?42:28)*k+1,round(w*m.hp/m.maxHp),2,53)
+  }
+}
+
+// A split stone shell opens over a bright core as it pushes out of the sand.
+function drawRock(m,x,t){
+  const s=actors,y=round(m.y),ink=m.flash?63:0
+  let rise=m.wind?1-m.wind/.42:m.dash?1:min(1,m.cool*5)
+  if(!rise){
+    s.poly(1,x-13,y+1,x-8,y-6,x+2,y-8,x+10,y-5,x+13,y+1)
+    s.line(x-8,y-5,x+2,y-7,10)
+    s.line(x+2,y-7,x+8,y-5,7)
+    for(let d of [-1,1])s.box(x+d*4-1,y-3,3,1,55)
+    return
+  }
+  if(m.wind)x+=round(sin(t*67)*1.5)
+  const v=y-4-round(9*rise)
+  s.oval(x,m.ground,13,2,3)
+  if(rise>.4){
+    for(let d of [-1,1]){
+      let u=x+d*(m.dash?11:7)
+      s.line(x+d*4,v+4,u,y-5,ink,3)
+      s.box(u-3,y-5,7,5,ink)
+      s.box(u-2,y-4,4,2,7)
+    }
+  }
+  s.poly(ink,x-13,v+3,x-10,v-5,x-4,v-9,x+6,v-8,x+12,v-2,x+13,v+4,x+6,v+6,x-8,v+6)
+  s.poly(7,x-11,v,x-5,v-7,x+4,v-7,x+10,v-2,x+4,v-3,x,v,x-6,v-3)
+  s.poly(10,x-10,v-2,x-5,v-7,x+1,v-7,x-3,v-4)
+  s.line(x-5,v-7,x+2,v-7,13)
+  s.line(x+3,v-6,x+1,v-4,2)
+  s.line(x+1,v-4,x+3,v-1,2)
+  for(let d of [-1,1]){
+    let u=x+d*5+m.dir*2
+    s.line(u+d*2,v,u-d,v+2,53,2)
+    s.box(u-1,v+1,3,rise>.2?3:1,m.wind?31:55)
+    if(!m.dash){
+      let a=x+d*10
+      s.poly(3,a-6,y+1,a-1,y-5,a+2,y-6,a+6,y+1)
+      s.line(a-2,y-4,a+2,y-6,10)
+    }
+  }
+  if(m.wind){
+    glow(x,v,21,false,5)
+    for(let i=0;i<7;i++)s.box(x-13+i*4,y-(t*26+i*3)%12,2,2,12)
+  }
+  if(m.hp<m.maxHp){
+    s.box(x-11,v-16,22,4,1)
+    s.box(x-10,v-15,round(20*m.hp/m.maxHp),2,53)
   }
 }
