@@ -8,6 +8,7 @@
 body{margin:0;overflow:hidden;background:#0e1012;color:#ffe9ab;display:grid;place-items:center;height:100dvh;font:16px monospace;touch-action:none;user-select:none}
 canvas{display:block;image-rendering:pixelated;width:min(100vw,177.77778dvh);height:auto;aspect-ratio:16/9}
 #touch{display:none;position:fixed;inset:auto 0 1.5dvh;justify-content:space-between;padding:0 3vw;pointer-events:none}
+#touch,#touch button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .pad{display:grid;grid-template-columns:repeat(3,clamp(40px,10vmin,62px));align-items:center}
 button{width:100%;aspect-ratio:1;background:#14141794;border:1px solid #f6e6ac70;color:#ffecbd;font: bold 20px monospace;border-radius:50%;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent}
 button.on{background:#a54742cf}
